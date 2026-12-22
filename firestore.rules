@@ -1,0 +1,311 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCouponCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]{3,32}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'furnispot913@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'materialSummary', 'dimensionsLabel',
+          'warrantyLabel', 'deliveryInfo', 'price', 'image',
+          'inStock', 'description', 'variants', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'materialSummary', 'dimensionsLabel',
+          'warrantyLabel', 'deliveryInfo', 'price', 'originalPrice',
+          'stockCount', 'image', 'inStock', 'onSale', 'description',
+          'careNote', 'origin', 'variants', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category in ['Bookshelf', 'Chair', 'Dining Set', 'Almira']
+        && data.materialSummary is string && data.materialSummary.size() >= 2 && data.materialSummary.size() <= 160
+        && data.dimensionsLabel is string && data.dimensionsLabel.size() >= 1 && data.dimensionsLabel.size() <= 80
+        && data.warrantyLabel is string && data.warrantyLabel.size() >= 1 && data.warrantyLabel.size() <= 80
+        && data.deliveryInfo is string && data.deliveryInfo.size() >= 1 && data.deliveryInfo.size() <= 120
+        && data.price is number && data.price > 0 && data.price <= 10000000
+        && (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 10000000))
+        && (!('stockCount' in data) || (data.stockCount is number && data.stockCount >= 0 && data.stockCount <= 10000))
+        && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
+        && data.inStock is bool
+        && (!('onSale' in data) || data.onSale is bool)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && (!('careNote' in data) || (data.careNote is string && data.careNote.size() <= 500))
+        && (!('origin' in data) || (data.origin is string && data.origin.size() <= 120))
+        && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 6 && data.variants[0] is map
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'type', 'value', 'minOrderAmount', 'active', 'createdAt'])
+        && data.keys().hasOnly([
+          'code', 'type', 'value', 'minOrderAmount', 'maxDiscount',
+          'description', 'expiresAt', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidCouponCode(data.code)
+        && data.type is string && data.type in ['percentage', 'fixed']
+        && data.value is number && data.value > 0
+        && ((data.type == 'percentage' && data.value <= 100) || (data.type == 'fixed' && data.value <= 500000))
+        && data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 5000000
+        && (!('maxDiscount' in data) || (data.maxDiscount is number && data.maxDiscount >= 0 && data.maxDiscount <= 500000))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 200))
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidOrderCoupon(data) {
+      return !('couponCode' in data)
+        ? (!('discountAmount' in data) || data.discountAmount == 0)
+        : (
+            isValidCouponCode(data.couponCode)
+            && exists(/databases/$(database)/documents/coupons/$(data.couponCode))
+            && get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.active == true
+            && data.subtotal >= get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.minOrderAmount
+            && ('discountAmount' in data)
+            && data.discountAmount is number
+            && data.discountAmount > 0
+            && data.discountAmount <= data.subtotal
+            && (
+              (get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.type == 'fixed'
+                && data.discountAmount <= get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.value)
+              || (get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.type == 'percentage'
+                && data.discountAmount <= (data.subtotal * get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.value) / 100 + 1)
+            )
+            && (
+              !('maxDiscount' in get(/databases/$(database)/documents/coupons/$(data.couponCode)).data)
+              || get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.maxDiscount == 0
+              || data.discountAmount <= get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.maxDiscount
+            )
+          );
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'userId', 'customerName', 'phone', 'address',
+          'city', 'paymentMethod', 'items', 'subtotal', 'deliveryFee',
+          'total', 'status', 'placedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber', 'userId', 'customerName', 'phone', 'whatsappNumber',
+          'address', 'district', 'area', 'city', 'paymentMethod', 'trxId',
+          'couponCode', 'discountAmount', 'items', 'subtotal', 'deliveryFee',
+          'total', 'status', 'adminNote', 'placedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 32 && data.orderNumber.matches('^FS-[0-9]{4,8}$')
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 24))
+        && data.address is string && data.address.size() >= 4 && data.address.size() <= 300
+        && (!('district' in data) || (data.district is string && data.district.size() <= 60))
+        && (!('area' in data) || (data.area is string && data.area.size() <= 80))
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.paymentMethod is string && data.paymentMethod in ['cod', 'bkash', 'nagad']
+        && (!('trxId' in data) || (data.trxId is string && data.trxId.size() <= 64))
+        && (!('couponCode' in data) || isValidCouponCode(data.couponCode))
+        && (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= data.subtotal))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000
+        && data.total is number
+        && data.total == data.subtotal - (('discountAmount' in data) ? data.discountAmount : 0) + data.deliveryFee
+        && data.status is string && data.status in ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && data.placedAt is string && data.placedAt.size() >= 1 && data.placedAt.size() <= 40
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'userId', 'authorName', 'rating', 'comment', 'approved', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'authorName', 'rating', 'comment', 'productId',
+          'productName', 'orderRef', 'approved', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 1000
+        && (!('productId' in data) || (data.productId is string && data.productId.size() <= 128))
+        && (!('productName' in data) || (data.productName is string && data.productName.size() <= 120))
+        && (!('orderRef' in data) || (data.orderRef is string && data.orderRef.size() <= 32))
+        && data.approved is bool
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // --- Collection Rules ---
+
+    // Public catalog; only verified admin (furnispot913@gmail.com) can mutate stock/prices/products
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'materialSummary', 'dimensionsLabel',
+          'warrantyLabel', 'deliveryInfo', 'price', 'originalPrice',
+          'stockCount', 'image', 'inStock', 'onSale', 'description',
+          'careNote', 'origin', 'variants', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Real discount coupons: shoppers may look up a specific code by exact ID; only admin can list/manage
+    match /coupons/{couponCode} {
+      allow get: if isValidCouponCode(couponCode);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidCouponCode(couponCode)
+        && isValidCoupon(incoming())
+        && incoming().code == couponCode
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidCouponCode(couponCode)
+        && isValidCoupon(incoming())
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'value', 'minOrderAmount', 'maxDiscount',
+          'description', 'expiresAt', 'active', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidCouponCode(couponCode);
+    }
+
+    // Orders contain PII (phone, address). Isolated strictly to owner or verified admin.
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && isValidOrderCoupon(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().userId == existing().userId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Private shopper profiles; never writable with role/admin escalation fields.
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Verified buyer reviews: submitted unapproved, moderated by admin before public display.
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        existing().approved == true ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if resource.data.approved == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().approved == false
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['approved', 'updatedAt']);
+      allow delete: if isValidId(reviewId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Read-only admin lookup docs; client SDK cannot elevate privileges
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

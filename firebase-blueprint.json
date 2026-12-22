@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "FurniSpot furniture catalog item managed by the store admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": ["Bookshelf", "Chair", "Dining Set", "Almira"]
+        },
+        "materialSummary": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "dimensionsLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "warrantyLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "deliveryInfo": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "stockCount": { "type": "number" },
+        "image": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "inStock": { "type": "boolean" },
+        "onSale": { "type": "boolean" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "careNote": { "type": "string", "maxLength": 500 },
+        "origin": { "type": "string", "maxLength": 120 },
+        "variants": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "category",
+        "materialSummary",
+        "dimensionsLabel",
+        "warrantyLabel",
+        "deliveryInfo",
+        "price",
+        "image",
+        "inStock",
+        "description",
+        "variants",
+        "createdAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Real store discount coupon created and managed exclusively by the FurniSpot admin.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]{3,32}$" },
+        "type": { "type": "string", "enum": ["percentage", "fixed"] },
+        "value": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 200 },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "type", "value", "minOrderAmount", "active", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer furniture order containing delivery details, optional coupon, status updates, and payment verification.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^FS-[0-9]{4,8}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "whatsappNumber": { "type": "string", "maxLength": 24 },
+        "address": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "district": { "type": "string", "maxLength": 60 },
+        "area": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "paymentMethod": { "type": "string", "enum": ["cod", "bkash", "nagad"] },
+        "trxId": { "type": "string", "maxLength": 64 },
+        "couponCode": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]{3,32}$" },
+        "discountAmount": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"]
+        },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "placedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "phone",
+        "address",
+        "city",
+        "paymentMethod",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "status",
+        "placedAt",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated shopper profile document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified customer review moderated by FurniSpot admin before public display.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 120 },
+        "orderRef": { "type": "string", "maxLength": 32 },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "rating", "comment", "approved", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public furniture catalog with real-time stock status; writable only by verified FurniSpot admin."
+    },
+    "/coupons/{couponCode}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Discount coupons managed by admin; customers may look up a specific code, only admin may list/mutate."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer orders; readable by owner or verified FurniSpot admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private shopper profile; readable and editable only by owner or admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer reviews; verified users submit pending reviews, public reads approved reviews only, admin moderates."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Read-only admin registry checked by security rules."
+    }
+  }
+}

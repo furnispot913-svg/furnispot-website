@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", "Noto Serif Bengali", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  --font-bn: "Hind Siliguri", "Plus Jakarta Sans", sans-serif;
+  --font-bn-display: "Noto Serif Bengali", "Cormorant Garamond", Georgia, serif;
+  --color-canvas: #FFFFFF;
+  --color-cream: #FAF8F4;
+  --color-beige: #F2EDE4;
+  --color-stone: #E9E2D7;
+  --color-ink: #171614;
+  --color-muted: #686259;
+  --color-line: #E5DFD5;
+  --color-bronze: #967447;
+  --color-bronze-dark: #745834;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, .font-serif, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-bn {
+    font-family: var(--font-bn);
+    text-rendering: optimizeLegibility;
+  }
+
+  .font-bn-serif {
+    font-family: var(--font-bn-display);
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+
+  button, a {
+    cursor: pointer;
+  }
+}
+
+@keyframes fsFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fsShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-fade-up {
+  animation: fsFadeUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #F2EDE4 25%, #FAF8F4 50%, #F2EDE4 75%);
+  background-size: 200% 100%;
+  animation: fsShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes fsModalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: fsModalIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #furnispot-printable-invoice,
+  #furnispot-printable-invoice * {
+    visibility: visible !important;
+  }
+  #furnispot-printable-invoice {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 24px !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FurniSpot",
+  "description": "Architectural solid-wood furniture, lighting, and bespoke interiors crafted for calm modern living.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
